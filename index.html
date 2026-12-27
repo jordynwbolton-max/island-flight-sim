@@ -84,7 +84,7 @@ kbd{font:600 13px Barlow,sans-serif;background:rgba(255,255,255,.1);border-radiu
 .g label{font-size:12px;color:var(--dim);margin-bottom:4px}
 .g b{font:700 32px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
 .g small{font-size:12px;color:var(--dim);margin-top:3px}
-.g em{font-style:normal;font-size:12px;color:var(--org);margin-top:2px;min-height:12px}
+.g em{font-style:normal;font-size:12px;color:var(--org);margin-top:2px;min-height:12px;white-space:nowrap}
 #adi{width:96px;height:96px;margin:0 6px}
 .thr .bar{width:12px;height:52px;border-radius:6px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
 .thr .bar i{position:absolute;left:0;right:0;bottom:0;background:var(--org)}
@@ -138,6 +138,22 @@ body.touch .thr{display:none}
   #warn{top:30%}
 }
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
+/* portrait phones: instruments on top, thumb controls in one low band, view in the middle */
+@media (orientation:portrait) and (max-width:820px){
+  #bmenu{top:calc(12px + env(safe-area-inset-top));bottom:auto;left:calc(12px + env(safe-area-inset-left));min-height:44px;padding:0 12px}
+  #tl{left:calc(90px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));max-width:calc(100% - 214px - env(safe-area-inset-left) - env(safe-area-inset-right));padding:6px 10px}
+  #tl b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #tl span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #map{width:100px;height:100px}
+  #panel{top:calc(122px + env(safe-area-inset-top));bottom:auto;gap:2px;padding:6px 8px}
+  #warn{top:calc(214px + env(safe-area-inset-top));font-size:20px;padding:5px 12px;max-width:92vw;text-align:center;white-space:nowrap}
+  #toast{top:calc(262px + env(safe-area-inset-top));padding:8px 14px}
+  #toast b{font-size:18px}#toast span{font-size:13px;line-height:1.35;display:block}
+  #stick{left:calc(12px + env(safe-area-inset-left));bottom:calc(18px + env(safe-area-inset-bottom));width:124px;height:124px}
+  #thrt{right:calc(12px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:56px;height:150px}
+  #tbtn{left:calc(146px + env(safe-area-inset-left));right:calc(80px + env(safe-area-inset-right));top:auto;bottom:calc(18px + env(safe-area-inset-bottom));grid-template-columns:1fr 1fr;grid-auto-flow:row;gap:6px}
+  #tbtn button{min-width:0;padding:0 4px}
+}
 </style>
 </head>
 <body>
@@ -1096,8 +1112,9 @@ function updateCamera(dt) {
     if (camInit) camPos.copy(target); else camPos.lerp(target, 1 - Math.exp(-dt * 5));
     camera.position.copy(camPos);
     camera.up.set(0, 1, 0).lerp(up, 0.25).normalize();
-    camera.lookAt(tv.copy(S.pos).addScaledVector(fwd, p.cam[0] * 0.6));
+    camera.lookAt(tv.copy(S.pos).addScaledVector(fwd, p.cam[0] * 0.6).add(T.u.set(0, camera.aspect < 1 ? p.cam[1] * 0.9 : 0, 0)));
   }
+  if (camera.aspect < 1 && camMode !== 'tower') fov = clamp(2 * Math.atan(Math.tan(36 * D2R) / camera.aspect) / D2R, fov, 96);
   camInit = false;
   const gh = groundAt(camera.position.x, camera.position.z).h + 1.2;
   if (camera.position.y < gh) camera.position.y = gh;
@@ -1213,7 +1230,7 @@ function updateHUD(dt) {
   const g = groundAt(S.pos.x, S.pos.z), agl = S.pos.y - plane.gearH - g.h;
   $('h-spd').textContent = Math.round(ias * KT);
   $('h-alt').textContent = Math.round(S.pos.y * FT / 10) * 10;
-  $('h-agl').textContent = agl < 760 && !S.onGround ? Math.round(agl * FT) + ' above ground' : '';
+  $('h-agl').textContent = agl < 760 && !S.onGround ? Math.round(agl * FT) + (innerWidth <= 720 ? ' ft up' : ' above ground') : '';
   $('h-vs').textContent = (S.vel.y > 0.25 ? '+' : '') + Math.round(S.vel.y * 196.85 / 10) * 10;
   $('h-hdg').textContent = String(Math.round(((360 - E.y / D2R) % 360 + 360) % 360) % 360).padStart(3, '0');
   $('h-thr').style.height = (S.thr * 100) + '%'; $('h-thrv').textContent = plane.engine === 'none' ? 'None' : Math.round(S.thr * 100) + '%';
@@ -1252,7 +1269,7 @@ function updateHUD(dt) {
     else if (threat && threat.d < 350) msg = 'TRAFFIC! ' + threat.where;
     else if (obAhead) { msg = 'Obstacle ahead'; amber = true; }
     else if (plane.retract && !S.gear && !S.onGround && agl < 250 && S.vel.y < -1 && ias < plane.vs * 1.7) { msg = 'Gear up — press G'; amber = true; }
-    else if (threat && threat.d < 1300) { msg = 'Traffic ' + threat.where + ' · ' + (threat.d / 1852).toFixed(1) + ' nm'; amber = true; }
+    else if (threat && threat.d < 1300) { msg = 'Traffic ' + threat.where + ', ' + (threat.d / 1852).toFixed(1) + ' nm'; amber = true; }
     else if (ias > plane.vmax * 1.12) { msg = 'Overspeed'; amber = true; }
   }
   w.hidden = !msg; w.textContent = msg; w.className = amber ? 'amber' : '';
@@ -1325,7 +1342,7 @@ function restart() {
   const a = AIRPORTS[settings.port];
   $('h-name').textContent = plane.name + ' · ' + plane.kind;
   document.body.classList.toggle('touch', coarse);
-  toast(plane.name + ' · ' + a.name, settings.start === 'runway' && plane.engine !== 'none' ? 'Throttle up with R (or the slider), pull back gently at ' + Math.round(plane.vs * 1.15 * KT) + ' knots' : settings.start === 'final' ? 'Follow the runway lights: two white, two red' : 'You have control');
+  toast(plane.name + ' · ' + a.name, settings.start === 'runway' && plane.engine !== 'none' ? (coarse ? 'Slide Power up, then pull the stick back gently at ' : 'Throttle up with R, then pull back gently at ') + Math.round(plane.vs * 1.15 * KT) + ' knots' : settings.start === 'final' ? 'Follow the runway lights: two white, two red' : 'You have control');
 }
 function openMenu() { mode = 'menu'; $('menu').hidden = false; $('hud').hidden = true; $('touch').hidden = true; $('resume').hidden = !flying || S.crashed; renderMenu(); if (!flying || S.crashed) { flying = false; preview(); } }
 function resume() { if (!flying) return; mode = 'fly'; $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !coarse; camInit = true; initAudio(); }
@@ -1342,7 +1359,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 try { if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { }
-window.__test = { TOWERS, MASTS, TURBINES, TRAFFIC, trafficPos };
+window.__test = { recenter: () => { camInit = true; }, TOWERS, MASTS, TURBINES, TRAFFIC, trafficPos };
 window.__sim = { S, inp, settings, step, spawn, setModel, restart, AIRPORTS, PLANES, heightAt, keys, get mode() { return mode; } };
 
 const hot = window.claude && window.claude.hot;
